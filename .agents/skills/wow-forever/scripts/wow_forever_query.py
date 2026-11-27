@@ -3,9 +3,13 @@
 
 import argparse
 import json
+import os
+import re
 import sys
+import urllib.error
 import urllib.request
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 AZEROTH_MCP_URL = "https://azeroth.wiki/api/mcp"
 EVERLOOT_MCP_URL = "https://everloot.app/mcp/public"
@@ -212,6 +216,103 @@ def cmd_ecosystem() -> None:
     print(extract_text(call_mcp(EVERLOOT_MCP_URL, "recent_changes", {"game": "forever", "limit": 8})))
 
 
+def _probe_armory_url(url: str) -> Dict[str, Any]:
+    """Fetch a public character/armory URL and extract basic level/profession hints if reachable."""
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (WoW-Forever-Skill/1.0)",
+            "Accept": "text/html,application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            body = resp.read(65536).decode("utf-8", errors="ignore")
+            title_match = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
+            title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else ""
+            lvl_match = re.search(r"(?:level|lvl)\D{0,10}(\d{1,2})", body, re.IGNORECASE)
+            return {
+                "url": url,
+                "status": resp.status,
+                "title": title[:120],
+                "level_hint": int(lvl_match.group(1)) if lvl_match else None,
+            }
+    except urllib.error.HTTPError as exc:
+        return {"url": url, "status": exc.code, "error": str(exc.reason)}
+    except Exception as exc:
+        return {"url": url, "status": None, "error": str(exc)}
+
+
+def cmd_sync_character(
+    name: str,
+    region: str,
+    realm: str,
+    urls: List[str],
+    install_id: Optional[str],
+    wtf_path: Optional[str],
+    profile_path: Optional[str],
+) -> None:
+    """Check live character sources (armory URLs, Everloot, local SavedVariables) and local profile."""
+    slug_name = name.lower()
+    slug_realm = realm.lower().replace(" ", "-")
+    candidate_urls = list(urls) if urls else [
+        f"https://wowf.io/character/{region.lower()}/{slug_realm}/{slug_name}",
+        f"https://youre.outof.games/realms/forever/{region.lower()}/{slug_realm}/characters/{slug_name}",
+        f"https://wowdee.com/armory/{region.lower()}/{slug_realm}/{slug_name}",
+    ]
+
+    print(f"=== Character Sync Check: {name} ({region.upper()} / {realm}) ===")
+    print("1. Public Armory / Web Lookups:")
+    for url in candidate_urls:
+        res = _probe_armory_url(url)
+        if res.get("status") == 200:
+            hint = f" | level_hint={res['level_hint']}" if res.get("level_hint") else ""
+            print(f"   [OK 200] {url} | title={res.get('title')!r}{hint}")
+        else:
+            status = res.get("status") or "ERR"
+            print(f"   [UNAVAILABLE {status}] {url} ({res.get('error', 'no data')})")
+
+    print("2. Everloot Completion Progress (MCP):")
+    if install_id:
+        try:
+            text = extract_text(call_mcp(EVERLOOT_MCP_URL, "completion_progress", {"ownerInstallId": install_id}))
+            print(f"   [OK] {text[:400]}")
+        except Exception as exc:
+            print(f"   [!] Everloot error: {exc}")
+    else:
+        print("   [SKIP] No --install-id provided (set from SavedVariables/Everloot.lua).")
+
+    print("3. Local SavedVariables:")
+    if wtf_path:
+        p = Path(wtf_path).expanduser()
+        if p.exists():
+            lua_files = sorted(p.rglob("*.lua"), key=lambda f: f.stat().st_mtime, reverse=True)[:5]
+            print(f"   [OK] Found {len(lua_files)} recent .lua files under {p}")
+            for lf in lua_files:
+                print(f"     - {lf}")
+        else:
+            print(f"   [UNAVAILABLE] Path does not exist or is unmounted: {p}")
+    else:
+        print("   [SKIP] No --wtf-path provided.")
+
+    default_profile = Path(__file__).resolve().parents[4] / ".local" / "system-context" / "wow-forever-profile.md"
+    prof = Path(profile_path).expanduser() if profile_path else default_profile
+    print("4. Local Profile Fallback:")
+    if prof.exists():
+        content = prof.read_text(encoding="utf-8")
+        lvl = re.search(r"\*\*Current Level:\*\*\s*(\d+)", content)
+        skin = re.search(r"\*\*Skinning Skill:\*\*\s*([^\n]+)", content)
+        lw = re.search(r"\*\*Leatherworking Skill:\*\*\s*([^\n]+)", content)
+        print(f"   [OK] {prof}")
+        print(
+            f"   Recorded State -> Level: {lvl.group(1) if lvl else '?'}, "
+            f"Skinning: {skin.group(1).strip() if skin else '?'}, "
+            f"Leatherworking: {lw.group(1).strip() if lw else '?'}"
+        )
+    else:
+        print(f"   [MISSING] {prof}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -234,6 +335,15 @@ def main() -> None:
 
     sub.add_parser("ecosystem", help="Check WoW Forever community tools and recent official changes")
 
+    p_sync = sub.add_parser("sync-character", help="Check live character armory/Everloot/SavedVariables and local profile")
+    p_sync.add_argument("--name", default="Saftis", help="Character name (default: Saftis)")
+    p_sync.add_argument("--region", default="eu", help="Region code (default: eu)")
+    p_sync.add_argument("--realm", default="pvp", help="Realm slug or name (default: pvp)")
+    p_sync.add_argument("--url", action="append", default=[], help="Explicit armory/character URL to check (repeatable)")
+    p_sync.add_argument("--install-id", default=os.environ.get("EVERLOOT_INSTALL_ID"), help="Everloot ownerInstallId")
+    p_sync.add_argument("--wtf-path", help="Path to WoW WTF/Account/.../SavedVariables directory")
+    p_sync.add_argument("--profile", help="Optional override path to wow-forever-profile.md")
+
     args = parser.parse_args()
     if args.cmd == "search":
         cmd_search(args.query, args.kind, args.limit)
@@ -245,6 +355,8 @@ def main() -> None:
         cmd_beasts(args.zone)
     elif args.cmd == "ecosystem":
         cmd_ecosystem()
+    elif args.cmd == "sync-character":
+        cmd_sync_character(args.name, args.region, args.realm, args.url, args.install_id, args.wtf_path, args.profile)
 
 
 if __name__ == "__main__":

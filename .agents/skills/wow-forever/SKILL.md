@@ -7,11 +7,14 @@ description: Research, optimize, and plan gameplay for World of Warcraft: Foreve
 
 Use this skill whenever researching or optimizing gameplay for **World of Warcraft: Forever** (Blizzard's standalone Classic+ branch, client build `1.60.1.*` / Interface `16001`, level 60 cap).
 
-## 1. Load Character & Optimization Profile
+## 1. Load & Sync Character Profile (Session Start & End)
 
-1. Resolve this skill directory through any symlink to its repository location and read `../../../.local/system-context/wow-forever-profile.md` (following the [`system-context`](../system-context/SKILL.md) convention).
+1. **Session Start — Sync Live Character State:**
+   - Resolve this skill directory through any symlink to its repository location and read `../../../.local/system-context/wow-forever-profile.md` (following the [`system-context`](../system-context/SKILL.md) convention).
+   - Run `python3 <skill-directory>/scripts/wow_forever_query.py sync-character` (passing any configured `--url`, `--install-id`, or `--wtf-path` recorded in `wow-forever-profile.md`) to check public armory URLs, Everloot `completion_progress`, or local `SavedVariables` for updated character level and profession ranks.
+   - If live sources are unavailable (e.g., armory sites returning 502/404 and no local `SavedVariables`), fall back to `wow-forever-profile.md`.
 2. If `wow-forever-profile.md` does not exist yet on the current machine, consult [references/character-profile-template.md](references/character-profile-template.md) and ask the user to confirm their character class, race, level, server ruleset, professions, and optimization priorities.
-3. Update `.local/system-context/wow-forever-profile.md` whenever the user reports a new character level, profession rank, talent respec, or gear milestone.
+3. **Session End — Persist State:** Whenever the user reports (or a live sync detects) a new character level, profession rank, talent respec, or gear milestone, update `.local/system-context/wow-forever-profile.md` (and re-run `sync-character` at session end to confirm persisted state).
 
 ## 2. Query WoW: Forever Live Data (MCP + CLI Helper)
 
