@@ -21,9 +21,10 @@ Reports must open cleanly from local disk (`file:///`) with no network connectiv
 
 ### 2. Implemented Components
 The current template (`templates/report.html`) implements:
-- Responsive container with header metadata (`Title`, `Generated`, `Scope`, `Status`)
+- Responsive container with header metadata (`Title`, `Generated`, `Scope`, optional `Format`, `Status`)
+- Optional executive abstract (`.abstract`), horizontal section navigation (`.toc`), and collapsible methodology/assumptions blocks (`details.methodology`)
 - Metric cards grid (`.cards-grid`, `.card`, `.card-title`, `.card-value`)
-- Content sections with titles (`.section`, `.section-title`)
+- Content sections with titles (`.section`, `.section-title`), semantic callouts (`.callout`, `.callout-analysis`, `.callout-warning`, `.callout-limitation`, `.callout-success`), and standalone figure/table captions (`figure`, `figcaption`, `table caption`)
 - Data tables with alternating row shading and status badges (`.badge-success`, `.badge-warning`, `.badge-danger`, `.badge-info`)
-- Code and preformatted command blocks (`code`, `pre`)
-- Light/dark mode switching via `@media (prefers-color-scheme: light)`
+- Code and preformatted command blocks (`code`, `pre`), interactive review forms (`.form-grid`, `.choice-label`, `.btn`), and action/cross-reference pills (`.link-pill`)
+- Light/dark mode switching via `@media (prefers-color-scheme: light)` and print/PDF pagination rules via `@media print`

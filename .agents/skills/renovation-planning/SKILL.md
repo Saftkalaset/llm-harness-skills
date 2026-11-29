@@ -19,11 +19,18 @@ Before prolonged research, check whether the intended outcome, property/apartmen
 - Confirm the actual apartment and floor convention, including courtyard/street wings, mezzanines, attic levels, and mirrored or rotated layouts. A typical-floor plan, service riser and alteration to a different apartment are not interchangeable.
 - Use supplied listing links, photographs, energy records and association/owner documents early. Establish the reported construction year and distinguish it from drawing, renovation and valuation dates. Review gallery images for window/door counts, radiators, cupboards, shafts, thresholds, ceiling drops and recent changes. Preserve source URLs and dates. Photo composition and marketing plans do not supply reliable centimetre measurements.
 - Identify what evidence is missing: architectural plan/section, structural framing and roof supports, service routes, current survey or later alterations. Continue independent concept work while requesting only missing facts that affect a decision.
+- **Adjust the geometric base to the reference material provided**:
+  - *Realtor / marketing plan only*: limit geometric commitment to the exterior shell and approximate room topology; mark proportions as unverified until measured or scanned.
+  - *LiDAR / robot-vacuum scan + realtor plan*: use the **LiDAR scan** as the metric base (true proportions, stepped corners, wall nibs, open passages, recessed door/window planes), merge occluded rooms and fixtures/cosmetics from the realtor plan, and apply direct user measurements as overrides.
+  - *Architectural, structural & utilities drawings*: use those as the authoritative base, including the full wall and utility baseline below.
 - Inspect image dimensions, orientation, alpha and visible content before using a user sketch. Composite transparency over white for inspection. If no visible pixels exist, state that clearly and request another image or a text description; do not claim to see marks. Let a legible rough sketch establish placement intent, not exact scale.
 
 ## 2. Register and calibrate once
 
 Read [geometry-and-state.md](references/geometry-and-state.md) when measuring or changing a plan. Keep one source coordinate frame, registration transform and geometry model shared by every view.
+
+- **Align all sources to the same N / S / E / W compass orientation first** before extracting coordinates, and tag orientation **both visually** (compass rose / facing note) and **machine-readably** (`project.json` `orientation` and SVG `<metadata>`).
+- **Keep walls clean and non-overlapping**: terminate interior partitions and wall nibs strictly at the interior face of exterior walls (`butt` caps), form crisp 90° exterior corners without notches or overhangs, and place exterior windows/doors on the outer face of thick exterior walls (modeling sills/radiators inside the niche without inflating room area). See [geometry-and-state.md](references/geometry-and-state.md).
 
 - Preserve the original as a fixed underlay. Trace existing outlines and openings directly over it; use clean vector overlays or a source-registered redraw. Do not invent an exterior or distribute windows by eye. If a full clean redraw is requested, verify its overlay against the source first. Image generation is not a source of measured building geometry.
 - Define axes and units visibly: for example X rightward and Y downward on the sheet. Resolve ambiguous words such as “lower” by describing the intended direction before moving geometry. Record cropping, resizing, rotation and reflection transforms.

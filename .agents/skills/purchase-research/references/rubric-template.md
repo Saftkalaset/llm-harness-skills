@@ -28,7 +28,7 @@ Copy this template to `.local/system-context/consumption-preferences.md` and cus
 
 ## 3. Domain-Specific Criteria
 
-- **A. Physical Goods:** Standards (Metric/ISO), materials hierarchy, chemical flags (PFAS/BPA), white-label disclosure, community repair/3D-print support, second-hand openness, OS compatibility.
+- **A. Physical Goods:** Standards (Metric/ISO), charging/power connectors (e.g., USB-C for rechargeable/low-voltage devices), materials hierarchy, chemical flags (PFAS/BPA), white-label disclosure, community repair/3D-print support, second-hand openness, OS compatibility.
 - **B. Digital Services & Software:** Hosting jurisdiction & grid mix, agent-friendly data export/migration, subscription vs. one-time pricing rules, Linux/web compatibility.
 - **C. Physical & Local Services:** Independent/local providers vs. middlemen, employee satisfaction signals, repair transparency.
 - **D. Restaurants, Cultural Events & Local Activities:** Independent venues vs. chains, craft vs. hype, dietary preferences, direct booking vs. ticket scalping avoidance.

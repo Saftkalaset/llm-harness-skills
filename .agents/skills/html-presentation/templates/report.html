@@ -65,7 +65,7 @@
       font-size: 0.78rem;
       color: var(--accent);
       text-decoration: none;
-      margin-right: 0.35rem;
+      margin: 0.15rem 0.25rem 0.15rem 0;
       white-space: nowrap;
     }
     .link-pill:hover {
@@ -74,7 +74,7 @@
       text-decoration: none;
     }
     .container {
-      max-width: 1100px;
+      max-width: 1280px;
       margin: 0 auto;
     }
     header {
@@ -94,6 +94,97 @@
       display: flex;
       gap: 1.5rem;
       flex-wrap: wrap;
+    }
+    .toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+      padding: 0.75rem 1rem;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      font-size: 0.85rem;
+      align-items: center;
+    }
+    .toc-label {
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 0.05em;
+      margin-right: 0.25rem;
+    }
+    .abstract {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 2rem;
+    }
+    .abstract-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 0.4rem;
+    }
+    details.methodology {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 0.9rem 1.25rem;
+      margin-bottom: 2rem;
+    }
+    details.methodology summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+      font-size: 0.95rem;
+      list-style-position: inside;
+    }
+    details.methodology[open] summary {
+      margin-bottom: 0.85rem;
+      padding-bottom: 0.6rem;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .callout {
+      border: 1px solid var(--card-border);
+      border-left: 4px solid var(--accent);
+      background: var(--table-stripe);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      margin: 1rem 0;
+    }
+    .callout-analysis { border-left-color: var(--accent); }
+    .callout-warning { border-left-color: var(--warning); }
+    .callout-limitation { border-left-color: var(--danger); }
+    .callout-success { border-left-color: var(--success); }
+    .callout-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.35rem;
+      color: var(--text);
+    }
+    figure {
+      margin: 1.25rem 0;
+    }
+    figcaption,
+    table caption {
+      caption-side: bottom;
+      text-align: left;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      line-height: 1.45;
+    }
+    table caption strong,
+    figcaption strong {
+      color: var(--text);
     }
     .cards-grid {
       display: grid;
@@ -126,6 +217,12 @@
       border-radius: var(--radius);
       padding: 1.5rem;
       margin-bottom: 2rem;
+      overflow-x: auto;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     .section-title {
       font-size: 1.25rem;
@@ -274,6 +371,24 @@
       font-size: 0.85rem;
       color: var(--text-muted);
     }
+    @media print {
+      :root {
+        --bg: #ffffff;
+        --card-bg: #ffffff;
+        --card-border: #cbd5e1;
+        --text: #0f172a;
+        --text-muted: #475569;
+        --accent: #0369a1;
+        --table-stripe: #f8fafc;
+        --code-bg: #f1f5f9;
+      }
+      body { padding: 0; font-size: 10.5pt; }
+      .card, .section, .abstract, .callout, figure, details.methodology {
+        break-inside: avoid;
+      }
+      .toc { display: none; }
+      a { text-decoration: underline; }
+    }
   </style>
 </head>
 <body>
@@ -283,10 +398,12 @@
       <div class="meta">
         <span><strong>Generated:</strong> {{DATE}}</span>
         <span><strong>Scope:</strong> {{SCOPE}}</span>
+        {{FORMAT_META}}
         <span><strong>Status:</strong> <span class="badge badge-info">{{STATUS}}</span></span>
       </div>
     </header>
 
+    {{ABSTRACT_BLOCK}}
     {{CONTENT}}
 
     <footer>

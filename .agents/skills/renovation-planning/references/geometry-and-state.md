@@ -126,3 +126,33 @@ A shared circulation area can supply appliance access without becoming additiona
 For an explicitly fresh reevaluation, previous assistant drawings and conclusions are derived outputs, not independent evidence. Recheck their decision-critical assumptions against the supplied sources, retain user clarifications, and keep uncertain interpretations separate from confirmed measurements.
 
 No universal island size or aisle minimum follows from the example. If a user accepts a narrower nominal gap, do not silently claim that all appliances open comfortably or that the layout meets applicable accessibility/building requirements.
+
+## Multi-source fusion, compass alignment & wall hygiene
+
+### Adjust geometric commitment to the reference material
+
+| Reference material provided | Primary geometric base | How to merge / limit claims |
+| --- | --- | --- |
+| **Realtor / marketing plan only** | Exterior shell & approximate room topology | Limit commitment to the outer shell and relative layout; mark room dimensions/proportions as unverified until measured or scanned. |
+| **LiDAR / robot-vacuum scan + realtor plan** | **LiDAR scan** (true proportions, stepped corners, wall nibs, openings, door/window recesses) | Strip furniture/scan noise by inspecting gray-pixel wall bands; merge occluded rooms (e.g. threshold-blocked bathrooms) and fixtures/cosmetics from the realtor plan; apply direct physical measurements as overrides. |
+| **Architectural, structural & utilities drawings** | **Architectural / structural / services sheets** | Full wall-ID, structural-evidence, and documented utility-route baseline. |
+
+### Compass alignment & dual tagging (N, S, E, W)
+
+- Rotate all source images to a single agreed compass orientation (`N` up `-Y`, `W` left `-X`, `E` right `+X`, `S` down `+Y`, or user-specified facing) **before** extracting coordinates.
+- Tag orientation **both visually** (a compass rose and facing label, e.g. `Balcony faces West`) and **machine-readably** in `project.json` (`orientation`) and SVG `<metadata>`.
+
+### Wall, corner & opening hygiene
+
+- **Never overlap interior and exterior walls**: terminate interior partitions, wall nibs, and partial walls strictly at the **interior face** of exterior walls (`stroke-linecap: butt`).
+- **Crisp 90° exterior corners**: use `butt` caps and extend perpendicular exterior segments by `thickness / 2` at corners so joints meet flush with zero notches or overhangs.
+- **Outer-face windows & doors**: place exterior windows and balcony doors on the **outer face** of thick exterior walls when applicable; model window sills/radiators as fixtures inside the wall niche so usable room `Boarea` stays accurate.
+- **Partial glazing & openings**: distinguish solid wall segments behind counters (e.g. 60 cm runs) from partial glass walls overlapping into counters, and represent fully open passages without door/wall stubs.
+
+### Optional smart-home & Home Assistant exports
+
+When a floorplan will also be used in Home Assistant (out-of-the-box `picture-elements` or `ha-floorplan`), compile `project.json` via a single generator into:
+
+- `floorplan.png` + `ha_picture_elements.yaml` (pre-calculated `left` / `top` percentage coordinates for `picture-elements`),
+- `floorplan.svg` (semantic zone/device IDs and embedded `<metadata>`), and
+- `report.html` (source-registration opacity overlay for visual verification).

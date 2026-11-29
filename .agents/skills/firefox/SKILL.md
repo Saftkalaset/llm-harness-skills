@@ -52,6 +52,17 @@ python3 <skill-directory>/scripts/firefox_inspect.py open-tabs
 
 ## 4. Open URLs and Tab Batches Reliably
 
+**Standing user preference for generated HTML:** Always open completed or updated
+reports and presentations in the user's desktop Firefox application, using a new
+tab in the existing window before the final response. This applies in future
+sessions unless the user explicitly opts out. Use the local desktop launcher below;
+an embedded preview, headless browser, or tool/container browser is not a substitute.
+Save the file somewhere desktop Firefox can read (not a container-only or isolated
+temporary path). Follow normal GUI execution approval requirements when needed.
+If the launcher fails, report the failure and provide the saved file link; do not
+claim that it opened. If routing is uncertain, inspect the active desktop session
+using this skill rather than restarting Firefox or changing profiles.
+
 - **Single tab in existing window:** `firefox --new-tab "<url>"`
 - **Multiple tabs / batches:**
   - Pass URLs as an argument list (e.g., `subprocess.run([...])`) rather than shell-interpolated strings so query parameters (`&`, `?`, `#`, quotes) are preserved verbatim.

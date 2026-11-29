@@ -21,6 +21,8 @@ def compile_report(
     output_path: Path,
     scope: str = "System Review",
     status: str = "Ready for Review",
+    format_type: str = "",
+    abstract: str = "",
 ) -> Path:
     if not TEMPLATE_PATH.exists():
         raise SystemExit(f"Template not found at {TEMPLATE_PATH}")
@@ -28,11 +30,24 @@ def compile_report(
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+    format_meta = (
+        f'<span><strong>Format:</strong> <span class="badge badge-info">{html.escape(format_type)}</span></span>'
+        if format_type.strip()
+        else ""
+    )
+    abstract_block = (
+        f'<div class="abstract"><div class="abstract-title">Executive Abstract</div><p>{html.escape(abstract)}</p></div>'
+        if abstract.strip()
+        else ""
+    )
+
     rendered = (
         template.replace("{{TITLE}}", html.escape(title))
         .replace("{{DATE}}", html.escape(now_str))
         .replace("{{SCOPE}}", html.escape(scope))
+        .replace("{{FORMAT_META}}", format_meta)
         .replace("{{STATUS}}", html.escape(status))
+        .replace("{{ABSTRACT_BLOCK}}", abstract_block)
         .replace("{{CONTENT}}", content_html)
     )
 
@@ -60,6 +75,17 @@ def main() -> None:
     parser.add_argument("--title", default="Analysis & Review Report")
     parser.add_argument("--scope", default="System Review")
     parser.add_argument("--status", default="Ready for Review")
+    parser.add_argument(
+        "--format",
+        dest="format_type",
+        default="",
+        help="Optional report archetype label (e.g., IMRaD Audit, Engineering Comparison, Economic/TCO, Legal/IRAC, Synthesis)",
+    )
+    parser.add_argument(
+        "--abstract",
+        default="",
+        help="Optional plain-text executive abstract rendered above the main content",
+    )
     parser.add_argument(
         "--input", "-i", type=Path, help="Input HTML or snippet file"
     )
@@ -96,6 +122,8 @@ def main() -> None:
         output_path=out_path,
         scope=args.scope,
         status=args.status,
+        format_type=args.format_type,
+        abstract=args.abstract,
     )
     print(f"Report compiled: {out}")
     if args.open:

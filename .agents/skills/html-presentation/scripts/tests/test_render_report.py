@@ -32,6 +32,52 @@ class TestRenderReport(unittest.TestCase):
             self.assertIn("<p>Test Content</p>", html)
             self.assertIn("Unit Test", html)
             self.assertIn("Verified", html)
+            self.assertNotIn("{{FORMAT_META}}", html)
+            self.assertNotIn("{{ABSTRACT_BLOCK}}", html)
+            self.assertNotIn("Executive Abstract", html)
+            self.assertIn("callout-limitation", html)
+
+    def test_compile_report_with_format_and_abstract(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_file = Path(tmpdir) / "formatted.html"
+            result = compile_report(
+                title="Design Trade-off",
+                content_html="<p>Body</p>",
+                output_path=out_file,
+                scope="3D Print Fit",
+                status="Draft",
+                format_type="Engineering Comparison",
+                abstract="Wall thickness < 1.2mm fails drop test.",
+            )
+            html = result.read_text(encoding="utf-8")
+            self.assertIn("Engineering Comparison", html)
+            self.assertIn("Executive Abstract", html)
+            self.assertIn("Wall thickness &lt; 1.2mm fails drop test.", html)
+
+    def test_cli_format_and_abstract_flags(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_file = Path(tmpdir) / "cli_formatted.html"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_PATH),
+                    "--title",
+                    "TCO Model",
+                    "--format",
+                    "Economic/TCO",
+                    "--abstract",
+                    "3-year breakeven favors Option B.",
+                    "--output",
+                    str(out_file),
+                ],
+                input="<section>Matrix</section>",
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0)
+            html = out_file.read_text(encoding="utf-8")
+            self.assertIn("Economic/TCO", html)
+            self.assertIn("3-year breakeven favors Option B.", html)
 
     def test_default_output_path(self):
         path = default_output_path("My Custom Audit 123!")
