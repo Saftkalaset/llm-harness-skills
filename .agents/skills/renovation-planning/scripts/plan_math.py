@@ -145,6 +145,218 @@ def audit(model):
     return result
 
 
+def point_to_segment_distance(pt, seg_a, seg_b):
+    """Return shortest Euclidean distance from pt to line segment [seg_a, seg_b]."""
+    px, py = pt
+    ax, ay = seg_a
+    bx, by = seg_b
+    dx, dy = bx - ax, by - ay
+    denom = dx * dx + dy * dy
+    if denom == 0:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / denom))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
+    """Fit an isotropic 2D similarity (or X/Y centreline) transform from src to dst pairs."""
+    if max_residual_px is not None:
+        max_residual_px = number(max_residual_px, "max_residual_px", positive=True)
+    x_pairs = spec.get("x_pairs", []) if isinstance(spec, dict) else []
+    y_pairs = spec.get("y_pairs", []) if isinstance(spec, dict) else []
+    pts = spec.get("pairs", spec if isinstance(spec, list) else [])
+
+    if (x_pairs or y_pairs) and pts:
+        raise ValueError("use point pairs OR x_pairs/y_pairs, not both")
+
+    residuals = []
+    if x_pairs or y_pairs:
+        if allow_rotation:
+            raise ValueError("rotation requires 2D point pairs")
+        if len(x_pairs) + len(y_pairs) < 2:
+            raise ValueError("registration requires at least two paired references")
+        rx = [number(p["src"], "x_pair src") for p in x_pairs]
+        ax = [number(p["dst"], "x_pair dst") for p in x_pairs]
+        ry = [number(p["src"], "y_pair src") for p in y_pairs]
+        ay = [number(p["dst"], "y_pair dst") for p in y_pairs]
+        mx_r = sum(rx) / len(rx) if rx else 0.0
+        mx_a = sum(ax) / len(ax) if ax else 0.0
+        my_r = sum(ry) / len(ry) if ry else 0.0
+        my_a = sum(ay) / len(ay) if ay else 0.0
+        num = sum((s - mx_r) * (d - mx_a) for s, d in zip(rx, ax)) + sum((s - my_r) * (d - my_a) for s, d in zip(ry, ay))
+        den = sum((s - mx_r) ** 2 for s in rx) + sum((s - my_r) ** 2 for s in ry)
+        if den <= 0:
+            raise ValueError("paired references have zero span")
+        scale = num / den
+        if scale <= 0:
+            raise ValueError("fitted scale must be positive")
+        tx = (mx_a - scale * mx_r) if rx else 0.0
+        ty = (my_a - scale * my_r) if ry else 0.0
+        rot_deg = 0.0
+        for p in x_pairs:
+            err = abs(scale * float(p["src"]) + tx - float(p["dst"]))
+            residuals.append({"id": p.get("id", "x"), "axis": "x", "residual_px": err})
+        for p in y_pairs:
+            err = abs(scale * float(p["src"]) + ty - float(p["dst"]))
+            residuals.append({"id": p.get("id", "y"), "axis": "y", "residual_px": err})
+    else:
+        if len(pts) < 2:
+            raise ValueError("registration requires at least two 2D point pairs")
+        srcs = [point(p["src"]) for p in pts]
+        dsts = [point(p["dst"]) for p in pts]
+        msx = sum(p[0] for p in srcs) / len(srcs)
+        msy = sum(p[1] for p in srcs) / len(srcs)
+        mdx = sum(p[0] for p in dsts) / len(dsts)
+        mdy = sum(p[1] for p in dsts) / len(dsts)
+        den = sum((p[0] - msx) ** 2 + (p[1] - msy) ** 2 for p in srcs)
+        if den <= 0:
+            raise ValueError("source points have zero span")
+        a_num = sum((s[0] - msx) * (d[0] - mdx) + (s[1] - msy) * (d[1] - mdy) for s, d in zip(srcs, dsts))
+        b_num = sum((s[0] - msx) * (d[1] - mdy) - (s[1] - msy) * (d[0] - mdx) for s, d in zip(srcs, dsts)) if allow_rotation else 0.0
+        a, b = a_num / den, b_num / den
+        scale = math.hypot(a, b)
+        if scale <= 0:
+            raise ValueError("fitted scale must be positive")
+        rot_deg = math.degrees(math.atan2(b, a))
+        tx = mdx - (a * msx - b * msy)
+        ty = mdy - (b * msx + a * msy)
+        for idx, (p, s_pt, d_pt) in enumerate(zip(pts, srcs, dsts)):
+            px = a * s_pt[0] - b * s_pt[1] + tx
+            py = b * s_pt[0] + a * s_pt[1] + ty
+            residuals.append({"id": p.get("id", f"p{idx + 1}"), "residual_px": math.hypot(px - d_pt[0], py - d_pt[1])})
+
+    max_err = max(r["residual_px"] for r in residuals)
+    mean_err = sum(r["residual_px"] for r in residuals) / len(residuals)
+    rad = math.radians(rot_deg)
+    ca, sa = math.cos(rad) / scale, math.sin(rad) / scale
+    # PIL affine inverse mapping dst(x, y) -> src(u, v)
+    pil_inv = [ca, sa, -ca * tx - sa * ty, -sa, ca, sa * tx - ca * ty]
+    issues = []
+    if max_residual_px is not None and max_err > max_residual_px:
+        issues.append(f"max residual {max_err:.2f} px exceeds limit {max_residual_px:.2f} px")
+    return {
+        "scale": scale,
+        "rotation_deg": rot_deg,
+        "tx": tx,
+        "ty": ty,
+        "pil_inv_matrix": pil_inv,
+        "pair_count": len(residuals),
+        "max_residual_px": max_err,
+        "mean_residual_px": mean_err,
+        "residuals": residuals,
+        "issues": issues,
+    }
+
+
+def _wall_segments(walls):
+    """Expand polyline walls into individual segments with endpoint flags."""
+    segs = []
+    for idx, w in enumerate(walls):
+        wid = str(w["id"])
+        pts = [point(p) for p in w["points"]]
+        if len(pts) < 2:
+            raise ValueError(f"wall {wid} requires at least two points")
+        thick = number(w.get("thickness_px", 16), f"wall {wid} thickness_px", positive=True)
+        for j in range(len(pts) - 1):
+            segs.append({
+                "wall_idx": idx, "id": wid, "a": pts[j], "b": pts[j + 1],
+                "hw": thick / 2.0,
+                "is_start": j == 0,
+                "is_end": j == len(pts) - 2,
+            })
+    return segs
+
+
+def check_topology(model, *, tolerance_px=8.0, anchor_tolerance_px=3.0):
+    """Verify wall endpoints connect cleanly, without duplicates, and anchored fixtures sit flush on walls."""
+    tol = number(tolerance_px, "tolerance_px", positive=False)
+    anchor_tol = number(anchor_tolerance_px, "anchor_tolerance_px", positive=False)
+    walls = model.get("walls", [])
+    if not walls:
+        raise ValueError("model contains no 'walls' list for topology check")
+    segs = _wall_segments(walls)
+
+    opening_jambs = []
+    for op in model.get("openings", []):
+        if "from" in op and "to" in op:
+            opening_jambs.append((op.get("id", op.get("wall", "opening")), point(op["from"])))
+            opening_jambs.append((op.get("id", op.get("wall", "opening")), point(op["to"])))
+        elif "point" in op:
+            opening_jambs.append((op.get("id", op.get("wall", "opening")), point(op["point"])))
+
+    dangling = []
+    for s in segs:
+        endpoints = []
+        if s["is_start"]:
+            endpoints.append(("start", s["a"]))
+        if s["is_end"]:
+            endpoints.append(("end", s["b"]))
+        for end_name, pt in endpoints:
+            connected = any(
+                point_to_segment_distance(pt, o["a"], o["b"]) <= o["hw"] + tol
+                for o in segs if o["wall_idx"] != s["wall_idx"]
+            )
+            at_opening = any(math.hypot(pt[0] - j[0], pt[1] - j[1]) <= tol + 4.0 for _, j in opening_jambs)
+            if not connected and not at_opening:
+                dangling.append({"wall": s["id"], "endpoint": end_name, "point": pt})
+
+    overlaps = []
+    for i, sa in enumerate(segs):
+        va = (sa["b"][0] - sa["a"][0], sa["b"][1] - sa["a"][1])
+        la = math.hypot(*va)
+        if la == 0:
+            continue
+        ma = ((sa["a"][0] + sa["b"][0]) / 2.0, (sa["a"][1] + sa["b"][1]) / 2.0)
+        for sb in segs[i + 1:]:
+            if sa["wall_idx"] == sb["wall_idx"]:
+                continue
+            vb = (sb["b"][0] - sb["a"][0], sb["b"][1] - sb["a"][1])
+            lb = math.hypot(*vb)
+            if lb == 0:
+                continue
+            cos_th = abs(va[0] * vb[0] + va[1] * vb[1]) / (la * lb)
+            if cos_th < 0.98:
+                continue
+            mb = ((sb["a"][0] + sb["b"][0]) / 2.0, (sb["a"][1] + sb["b"][1]) / 2.0)
+            dist = point_to_segment_distance(ma, sb["a"], sb["b"])
+            # Parallel walls within combined half-widths and overlapping midpoints are likely duplicate traces.
+            if dist <= min(sa["hw"], sb["hw"]) and point_to_segment_distance(mb, sa["a"], sa["b"]) <= min(sa["hw"], sb["hw"]):
+                overlaps.append({"wall_a": sa["id"], "wall_b": sb["id"], "center_dist_px": round(dist, 2)})
+
+    anchor_gaps = []
+    for anch in model.get("wall_anchors", []):
+        fix_id = str(anch["fixture"])
+        w_id = str(anch["wall"])
+        pts = [point(p) for p in anch["points"]] if "points" in anch else [point(anch["point"])]
+        matching_segs = [s for s in segs if s["id"] == w_id or s["id"].startswith(w_id + "_")]
+        if not matching_segs:
+            anchor_gaps.append({"fixture": fix_id, "wall": w_id, "reason": "wall not found"})
+            continue
+        for pt in pts:
+            min_gap = min(abs(point_to_segment_distance(pt, s["a"], s["b"]) - s["hw"]) for s in matching_segs)
+            if min_gap > anchor_tol:
+                anchor_gaps.append({"fixture": fix_id, "wall": w_id, "point": pt, "gap_px": round(min_gap, 2)})
+
+    issues = []
+    for d in dangling:
+        issues.append(f"dangling wall end: {d['wall']} ({d['endpoint']}) at {d['point']}")
+    for ov in overlaps:
+        issues.append(f"overlapping wall trace: {ov['wall_a']} vs {ov['wall_b']}")
+    for ag in anchor_gaps:
+        detail = ag.get("reason") or f"gap {ag['gap_px']} px at {ag['point']}"
+        issues.append(f"unseated fixture anchor: {ag['fixture']} -> {ag['wall']} ({detail})")
+    return {
+        "wall_count": len(walls),
+        "segment_count": len(segs),
+        "opening_jamb_count": len(opening_jambs),
+        "anchor_count": len(model.get("wall_anchors", [])),
+        "dangling_endpoints": dangling,
+        "overlapping_segments": overlaps,
+        "anchor_gaps": anchor_gaps,
+        "issues": issues,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
@@ -157,18 +369,34 @@ def main():
     check = subs.add_parser("audit")
     check.add_argument("model", type=Path)
     check.add_argument("--strict", action="store_true", help="Exit 1 if any reported issue exists.")
+    reg = subs.add_parser("register")
+    reg.add_argument("--pairs", type=Path, required=True)
+    reg.add_argument("--allow-rotation", action="store_true")
+    reg.add_argument("--max-residual-px", type=float)
+    topo = subs.add_parser("topology")
+    topo.add_argument("model", type=Path)
+    topo.add_argument("--tolerance-px", type=float, default=8.0)
+    topo.add_argument("--strict", action="store_true", help="Exit 1 if any topology issue exists.")
     args = parser.parse_args()
     try:
         if args.command == "calibrate":
             result = calibration(pixel_span=args.pixel_span, length_m=args.length_m,
                                  dpi=args.dpi, denominator=args.denominator,
                                  image_factor=args.image_factor)
-        else:
+        elif args.command == "audit":
             result = audit(json.loads(args.model.read_text()))
+        elif args.command == "register":
+            result = register_pairs(json.loads(args.pairs.read_text()),
+                                    allow_rotation=args.allow_rotation,
+                                    max_residual_px=args.max_residual_px)
+        else:
+            result = check_topology(json.loads(args.model.read_text()),
+                                    tolerance_px=args.tolerance_px)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, allow_nan=False))
-    return 1 if args.command == "audit" and args.strict and result["issues"] else 0
+    strict_fail = (args.command in ("audit", "topology") and args.strict) or (args.command == "register" and args.max_residual_px is not None)
+    return 1 if strict_fail and result["issues"] else 0
 
 
 if __name__ == "__main__":

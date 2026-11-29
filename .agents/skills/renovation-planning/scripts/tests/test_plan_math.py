@@ -75,6 +75,76 @@ class PlanMathTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pm.bounds({"x": 0, "y": 0, "width": bad, "height": 60})
 
+    def test_register_similarity_and_xy_centrelines(self):
+        # Exact 2x scale + translation (10, -5)
+        fit_xy = pm.register_pairs({
+            "x_pairs": [{"id": "W1", "src": 100, "dst": 210}, {"id": "W9", "src": 200, "dst": 410}],
+            "y_pairs": [{"id": "W2", "src": 50, "dst": 95}, {"id": "W6", "src": 150, "dst": 295}],
+        }, max_residual_px=0.1)
+        self.assertAlmostEqual(fit_xy["scale"], 2.0)
+        self.assertAlmostEqual(fit_xy["tx"], 10.0)
+        self.assertAlmostEqual(fit_xy["ty"], -5.0)
+        self.assertEqual(fit_xy["issues"], [])
+
+        # 90-degree rotated 2D point pairs (scale 0.5, rot 90, tx=100, ty=0)
+        fit_rot = pm.register_pairs({
+            "pairs": [
+                {"id": "a", "src": [0, 0], "dst": [100, 0]},
+                {"id": "b", "src": [200, 0], "dst": [100, 100]},
+                {"id": "c", "src": [200, 100], "dst": [50, 100]},
+            ]
+        }, allow_rotation=True, max_residual_px=0.01)
+        self.assertAlmostEqual(fit_rot["scale"], 0.5)
+        self.assertAlmostEqual(fit_rot["rotation_deg"], 90.0)
+        self.assertEqual(fit_rot["issues"], [])
+
+    def test_topology_catches_dangling_and_duplicate_walls(self):
+        closed = {
+            "walls": [
+                {"id": "N", "points": [[0, 0], [100, 0]], "thickness_px": 20},
+                {"id": "E", "points": [[100, 0], [100, 100]], "thickness_px": 20},
+                {"id": "S", "points": [[100, 100], [0, 100]], "thickness_px": 20},
+                {"id": "W", "points": [[0, 100], [0, 60]], "thickness_px": 20},
+                {"id": "W2", "points": [[0, 20], [0, 0]], "thickness_px": 20},
+            ],
+            "openings": [{"wall": "W", "from": [0, 20], "to": [0, 60]}],
+        }
+        self.assertEqual(pm.check_topology(closed)["issues"], [])
+
+        bad = {
+            "walls": [
+                {"id": "N", "points": [[0, 0], [100, 0]], "thickness_px": 20},
+                {"id": "S", "points": [[0, 0], [100, 0]], "thickness_px": 20},
+                {"id": "Stub", "points": [[50, 0], [50, 40]], "thickness_px": 10},
+            ],
+            "openings": [],
+        }
+        report = pm.check_topology(bad)
+        self.assertTrue(any("dangling wall end: Stub" in i for i in report["issues"]))
+        self.assertTrue(any("overlapping wall trace: N vs S" in i for i in report["issues"]))
+
+    def test_topology_wall_anchors_detect_fixture_gaps(self):
+        base_walls = [
+            {"id": "W6", "points": [[0, 100], [200, 100]], "thickness_px": 20},
+            {"id": "W1", "points": [[200, 0], [200, 100]], "thickness_px": 20},
+            {"id": "N", "points": [[0, 0], [200, 0]], "thickness_px": 20},
+            {"id": "W", "points": [[0, 0], [0, 100]], "thickness_px": 20},
+        ]
+        # W6 inner face is y = 90 (100 - 20/2)
+        ok_model = {
+            "walls": base_walls,
+            "wall_anchors": [{"fixture": "south_counter", "wall": "W6", "points": [[20, 90], [190, 90]]}],
+        }
+        self.assertEqual(pm.check_topology(ok_model)["issues"], [])
+
+        gap_model = {
+            "walls": base_walls,
+            "wall_anchors": [{"fixture": "south_counter", "wall": "W6", "points": [[20, 75], [190, 75]]}],
+        }
+        report = pm.check_topology(gap_model)
+        self.assertEqual(len(report["anchor_gaps"]), 2)
+        self.assertTrue(any("unseated fixture anchor: south_counter -> W6" in i for i in report["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,14 +2,14 @@
 
 ## Keep one durable model
 
-Store the originals unchanged. A small project directory can contain `sources/`, `project.json`, a generator, `report.html` and SVG/PDF exports. It need not use this exact structure; the requirement is that the next iteration can reproduce the output without relying on session memory or `/tmp` scripts.
+Store the originals unchanged. A small project directory can contain `sources/`, `assets/gallery/`, `project.json`, a generator, `report.html` and SVG/PDF exports. It need not use this exact structure; the requirement is that the next iteration can reproduce the output without relying on session memory or `/tmp` scripts.
 
 Record:
 
-- Source file/URL and fingerprint, discipline, building/floor, revision, current-vs-historic status and evidence confidence.
-- Native image size, original printed scale, DPI metadata, crop box and every subsequent resize/rotation/reflection. Separate the source frame from presentation size.
+- Source file/URL and fingerprint, assigned role (`metric_master`, `services`, `photo_evidence`, `marketing_topology`, `inspiration`), discipline, building/floor, revision, current-vs-historic status and evidence confidence.
+- Native image size, original printed scale, DPI metadata, crop box and every subsequent resize/rotation/reflection. Separate the source frame from presentation size. Keep gallery media metadata (`id`, `file`, `source`, `caption`, `feature_ids`, `notes`) in the project record so photos/inspiration link back to wall or utility IDs.
 - Chosen scale, calibration feature(s), physical units, method and uncertainty. Keep alternative/contradictory measurements visible.
-- Shared existing geometry and stable feature IDs. Variants reference that geometry rather than maintaining separately drawn shells.
+- Identified unit perimeter and explicit exclusions (neighboring units, stairwells, lifts, shared shafts), shared existing geometry, wall graph (`walls` + `openings`) and stable feature IDs. Variants reference that geometry rather than maintaining separately drawn shells.
 - User constraints and their origins, anchors, accepted compromises, retained alternatives and outstanding measurements. Do not put private project details in the shared skill.
 
 Use explicit fields such as `kind: user-preference`, `value: 0.85`, `units: m`, `surface: finished-front`, `state: closed`, `source: user-message` instead of an unexplained numeric constant. An applicable requirement needs its actual source, scope and date.
@@ -22,7 +22,7 @@ Candidate scale from an unchanged drawing reproduced at its stated DPI:
 
 `pixels_per_metre = DPI / 25.4 × 1000 / scale_denominator`.
 
-Multiply by the image resize factor to express it in the displayed frame. Cropping changes the origin but not scale. Rotation/reflection changes axes and anchor locations. For a drawing reduced onto microfilm, copied or reprinted, metadata alone may not preserve the original paper scale. A graphic scale or physical dimension usually survives uniform resizing better than the printed ratio.
+Multiply by the image resize factor to express it in the displayed frame. Cropping changes the origin but not scale. Rotation/reflection changes axes and anchor locations. For a drawing reduced onto microfilm, copied or reprinted, metadata alone may not preserve the original paper scale. A graphic scale or physical dimension usually survives uniform resizing better than the printed ratio—**but only on that same sheet**. Never transfer a scale bar from one sheet onto another without verifying at least two independent physical features (e.g. 60 cm cabinets, door leaves, dimension strings) on the target sheet. Likewise, do not trust a total-area check alone: an understated scale and an omitted room/clipped wall can cancel into a plausible total.
 
 Area conversion: `area_m2 = polygon_area_pixels / pixels_per_metre²`.
 
@@ -43,7 +43,13 @@ Make a registered existing-geometry overlay first, then inspect it over the orig
 
 Render every requested alternative using that same underlay and fixed geometry. If the drawing underlay is masked for readability, mask only fittings, labels or proposed changed geometry; do not white out unreviewed fixed walls or openings. Keep the raw source view available.
 
-For a clean redraw, support it with an opacity/overlay comparison so misregistration is visible. Productive visual inspection includes walls meeting at corners, doors swinging into fixtures, labels hiding dimensions, counters spanning shafts and scale/area labels matching the rendered geometry.
+For a clean redraw, generate the wall layer directly from the single canonical `walls` graph rather than maintaining duplicate wall paths, and support it with an opacity/overlay comparison against **every** registered source (`1987`/`orig`, `VS`, `Vent`, marketing plan) so misregistration is immediately visible.
+
+### Multi-point registration & wall-graph topology
+
+- **Similarity fit across both axes:** Use `python3 scripts/plan_math.py register --pairs pairs.json` with `>= 5` paired wall centrelines (or wall junctions, never mixing outer face on one sheet with centreline on another) spanning X and Y. Inspect per-pair residuals; generate resized/rotated underlays from raw sources via script using those fitted parameters. Residuals above ~10 cm on a marketing plan indicate schematic drafting differences to document, not arbitrary non-uniform axis stretching.
+- **Measured centrelines, closed graph & flush fixtures:** Locate wall centrelines from scan dark-pixel runs rather than rough visual guesses. Record `"walls": [{"id", "role", "points", "thickness_px"}]`, `"openings": [{"wall", "from", "to", "kind"}]`, and optionally `"wall_anchors": [{"fixture", "wall", "points"}]` for built-in counters, tall units, and wardrobes in `project.json`. Derive built-in fixture coordinates from the abutting walls' inner faces (`wall_center +/- thickness/2`) so walls never drift away from counters. Run `python3 scripts/plan_math.py topology --strict project.json` to fail fast on dangling wall ends, duplicate overlapping walls, or gaps between anchored fixtures and their backing walls.
+- **Visual verification fallback:** Check during setup which SVG/HTML rasterizer works (`rsvg-convert`/`cairosvg` -> `firefox --headless --no-remote --profile <tmpdir> --screenshot` -> PIL composite preserving `<g>` strokes/fills). Do not treat XML validity alone as visual verification, and inspect the **full Clean Baseline** (room fills, fixture borders, and close-up kitchen/bathroom crops) rather than walls alone.
 
 Compare clearance between the actual relevant faces. A cabinet front aligned above a bathroom step may be unreachable despite fitting within a rectangle. In an offset island, an X gap can be a side passage but not an opposed cooking aisle. Keep that semantic distinction in labels and tables.
 
@@ -54,6 +60,8 @@ Run the dependency-free helper from the skill directory:
 ```bash
 python3 scripts/plan_math.py calibrate --pixel-span 1000 --length-m 5
 python3 scripts/plan_math.py calibrate --dpi 300 --denominator 20 --image-factor 0.5
+python3 scripts/plan_math.py register --pairs pairs.json --max-residual-px 10
+python3 scripts/plan_math.py topology --strict project.json
 python3 scripts/plan_math.py audit project.json
 ```
 
