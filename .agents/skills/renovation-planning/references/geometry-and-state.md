@@ -43,29 +43,29 @@ Make a registered existing-geometry overlay first, then inspect it over the orig
 
 Render every requested alternative using that same underlay and fixed geometry. If the drawing underlay is masked for readability, mask only fittings, labels or proposed changed geometry; do not white out unreviewed fixed walls or openings. Keep the raw source view available.
 
-For a clean redraw, generate the wall layer directly from the single canonical `walls` graph rather than maintaining duplicate wall paths, and support it with an opacity/overlay comparison against **every** registered source (`1987`/`orig`, `VS`, `Vent`, marketing plan) so misregistration is immediately visible.
+For a clean vector plan, generate the wall layer directly from the single canonical `walls` graph rather than maintaining duplicate wall paths, and verify it with an opacity/overlay comparison against **every** registered source (`metric_master`, `services`, `lidar_scan`, `marketing_topology`) so misregistration is immediately visible.
 
 ### Multi-point registration & wall-graph topology
 
-- **Similarity fit across both axes:** Use `python3 scripts/plan_math.py register --pairs pairs.json` with `>= 5` paired wall centrelines (or wall junctions, never mixing outer face on one sheet with centreline on another) spanning X and Y. Inspect per-pair residuals; generate resized/rotated underlays from raw sources via script using those fitted parameters. Residuals above ~10 cm on a marketing plan indicate schematic drafting differences to document, not arbitrary non-uniform axis stretching.
-- **Measured centrelines, closed graph & flush fixtures:** Locate wall centrelines from scan dark-pixel runs rather than rough visual guesses. Record `"walls": [{"id", "role", "points", "thickness_px"}]`, `"openings": [{"wall", "from", "to", "kind"}]`, and optionally `"wall_anchors": [{"fixture", "wall", "points"}]` for built-in counters, tall units, and wardrobes in `project.json`. Derive built-in fixture coordinates from the abutting walls' inner faces (`wall_center +/- thickness/2`) so walls never drift away from counters. Run `python3 scripts/plan_math.py topology --strict project.json` to fail fast on dangling wall ends, duplicate overlapping walls, or gaps between anchored fixtures and their backing walls.
+- **Similarity fit across both axes:** Use `python3 scripts/plan_math.py register --pairs pairs.json` with `>= 5` paired wall centrelines (or wall junctions, never mixing outer face on one sheet with centreline on another) spanning both X and Y axes. Pass `--allow-rotation` for rotated sheets and `--allow-reflection` if a wing/sheet may be mirrored. Inspect per-pair residuals; generate resized/rotated underlays from raw sources via script using those fitted parameters. Residuals above ~10 cm on a marketing plan indicate schematic drafting differences to document, not arbitrary non-uniform axis stretching.
+- **Measured centrelines, closed graph & flush fixtures:** Locate wall centrelines from scan dark-pixel runs rather than rough visual guesses. Record `"walls": [{"id", "role", "points", "thickness_px", "free_ends": []}]`, `"openings": [{"wall", "from", "to", "kind"}]`, and optionally `"wall_anchors": [{"fixture", "wall", "points"}]` for built-in counters, tall units, and wardrobes in `project.json`. Mark intentional free-ended wall nibs or peninsula stubs with `"free_ends": ["start"]` or `["end"]` so they pass strict checks while accidental gaps still fail. Derive built-in fixture backs from the abutting walls' inner faces (`wall_center +/- thickness/2`) so walls never drift away from counters. Run `python3 scripts/plan_math.py topology --strict project.json` (with optional `--anchor-tolerance-px`) to fail fast on dangling wall ends, duplicate overlapping walls, or gaps between anchored fixtures and their backing walls.
 - **Visual verification fallback:** Check during setup which SVG/HTML rasterizer works (`rsvg-convert`/`cairosvg` -> `firefox --headless --no-remote --profile <tmpdir> --screenshot` -> PIL composite preserving `<g>` strokes/fills). Do not treat XML validity alone as visual verification, and inspect the **full Clean Baseline** (room fills, fixture borders, and close-up kitchen/bathroom crops) rather than walls alone.
 
-Compare clearance between the actual relevant faces. A cabinet front aligned above a bathroom step may be unreachable despite fitting within a rectangle. In an offset island, an X gap can be a side passage but not an opposed cooking aisle. Keep that semantic distinction in labels and tables.
+Compare clearance between the actual relevant faces. A cabinet front aligned above a floor step may be unreachable despite fitting within a rectangle. In an offset layout, an X gap can be a side passage but not an opposed working aisle. Keep that semantic distinction in labels and tables.
 
-## Minimal optional audit model
+## Verification tooling (`scripts/plan_math.py`)
 
-Run the dependency-free helper from the skill directory:
+Run the dependency-free helper from the skill directory (`topology --strict` is required whenever a traced vector wall graph exists; `register` is required when aligning `>= 2` plan sources; `audit` checks zones, fixed-geometry drift, clearances, and boundary crossings):
 
 ```bash
 python3 scripts/plan_math.py calibrate --pixel-span 1000 --length-m 5
 python3 scripts/plan_math.py calibrate --dpi 300 --denominator 20 --image-factor 0.5
-python3 scripts/plan_math.py register --pairs pairs.json --max-residual-px 10
-python3 scripts/plan_math.py topology --strict project.json
+python3 scripts/plan_math.py register --pairs pairs.json --allow-rotation --allow-reflection --max-residual-px 10
+python3 scripts/plan_math.py topology --strict --anchor-tolerance-px 3 project.json
 python3 scripts/plan_math.py audit project.json
 ```
 
-The second command returns a **candidate** scale; it does not establish that the scan preserves the print size. `audit --strict` exits 1 for drift, unresolved/insufficient gaps or boundary crossings, including intentional crossings; ordinary `audit` reports them without failing. Invalid inputs exit 2. A strict failure is a review flag, not a request for user permission or a reason to discard a knowingly accepted alternative.
+The second command returns a **candidate** scale; it does not establish that the scan preserves the print size. `audit --strict` exits 1 for drift, unresolved/insufficient gaps or boundary crossings, including intentional crossings; ordinary `audit` reports them without failing. If `fixed_geometry` is omitted from `project.json` but `walls` is present, `audit` can automatically check `walls` against each variant's `geometry` map so the model stays unified. Invalid inputs exit 2. A strict failure is a review flag, not a request for user permission or a reason to discard a knowingly accepted alternative.
 
 Example `project.json` (arbitrary teaching geometry, not a real apartment):
 
@@ -150,14 +150,18 @@ No universal island size or aisle minimum follows from the example. If a user ac
 - Rotate all source images to a single agreed compass orientation (`N` up `-Y`, `W` left `-X`, `E` right `+X`, `S` down `+Y`, or user-specified facing) **before** extracting coordinates.
 - Tag orientation **both visually** (a compass rose and facing label, e.g. `Balcony faces West`) and **machine-readably** in `project.json` (`orientation`) and SVG `<metadata>`.
 
-### Wall, corner & opening hygiene
+### Data model vs. SVG render hygiene (walls, corners & openings)
 
-- **Never overlap interior and exterior walls**: terminate interior partitions, wall nibs, and partial walls strictly at the **interior face** of exterior walls (`stroke-linecap: butt`).
-- **Crisp 90° exterior corners**: use `butt` caps and extend perpendicular exterior segments by `thickness / 2` at corners so joints meet flush with zero notches or overhangs.
-- **Outer-face windows & doors**: place exterior windows and balcony doors on the **outer face** of thick exterior walls when applicable; model window sills/radiators as fixtures inside the wall niche so usable room `Boarea` stays accurate.
-- **Partial glazing & openings**: distinguish solid wall segments behind counters (e.g. 60 cm runs) from partial glass walls overlapping into counters, and represent fully open passages without door/wall stubs.
+Keep **canonical topology** (`project.json`) strictly separate from **SVG stroke rendering**:
 
-### Optional smart-home & Home Assistant exports
+- **Canonical data model (`project.json`):** Store wall **centrelines** (`points`) and `thickness_px` so `plan_math.py topology` and `wall_anchors` operate on one exact geometric graph. Mark intentional free-standing wall nibs or peninsula stubs with `"free_ends": ["start" | "end"]`.
+- **SVG render time (visual hygiene):**
+  - **Never overlap interior and exterior walls:** Trim interior partitions, wall nibs, and partial walls to the **interior face** of exterior walls (`stroke-linecap: butt`) during SVG generation rather than shifting canonical wall-graph junctions.
+  - **Crisp 90° exterior corners:** Use `butt` caps and extend perpendicular exterior strokes by `thickness / 2` at rendered corners so joints meet flush with zero notches or overhangs.
+  - **Outer-face windows & doors:** Place exterior windows and balcony doors on the **outer face** of thick exterior walls when applicable; model window sills/radiators as fixtures inside the wall niche so usable floor area (e.g. Swedish *Boarea*) stays accurate.
+  - **Partial glazing & openings:** Distinguish solid wall segments behind counters (e.g. 60 cm runs) from partial glass walls overlapping into counters, and represent fully open passages without door/wall stubs.
+
+### Optional Mode A exports (Smart-Home & Home Assistant)
 
 When a floorplan will also be used in Home Assistant (out-of-the-box `picture-elements` or `ha-floorplan`), compile `project.json` via a single generator into:
 

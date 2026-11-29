@@ -1,14 +1,14 @@
 # Structural-wall assessment and utility mapping
 
-Read this reference by default once the correct apartment is identified, as well as for explicit wall or service questions. Produce an enlarged, annotated existing-conditions plan and perform the structural/service evaluation supported by the inputs without waiting for the user to request each layer. Both workflows depend on the same registered drawing and evidence inventory; they do not require a complete redesign first. Respect an explicit narrower user scope and reuse a valid existing baseline on later edits.
+Use this reference in full for **Mode C (Full Existing-Conditions Assessment)** and selectively for affected walls/fixtures in **Mode B (Layout & Feasibility)**; skip it in **Mode A (Floorplan Build)** unless the user asks. Both structural and utility layers share the same registered coordinate frame and evidence inventory from `project.json`; reuse a valid baseline on later edits rather than repeating the investigation.
 
-## Default baseline coverage
+## Baseline coverage (Mode C full; Mode B targeted)
 
-- Enlarge the correct apartment directly from the original drawing, preserving its aspect ratio and registered coordinate frame. Keep the original accessible and use a separate overlay for annotations.
-- Annotate every identifiable internal/perimeter wall with a stable ID. Split a wall into labelled segments if its structure or evidence changes along its length. Do not confuse wardrobes, shafts, piers or columns with walls.
-- Evaluate each wall to the extent supported by the actual records. Add its structural-role label and evidence-table entry even when the user only asked for layout work. Where the evidence is insufficient, explicitly mark the role unresolved and identify the discriminating input rather than leaving the wall unassessed without explanation.
-- Annotate every supported water/drainage, electrical, ventilation, heating or other relevant service point, not only fixtures proposed to move. Add known physical routes and elevations; show topology-only evidence separately. If a system is not documented, record that gap, not a fictional route or assumed absence.
-- Use stable feature IDs and readable callouts linked to source sheet/detail, evidence type and confidence. Structural-role and service-system toggles may reduce clutter while a summary view retains wall IDs and known service points. Do not use a structural colour as a promise that removal is safe.
+- Render annotations on the **clean unit-only vector plan** (with registered original sheets as toggleable opacity-blend underlays on the exact same coordinate frame), or on a readable enlargement of the original drawing when performing a quick untraced sheet markup. Keep raw originals accessible.
+- Annotate every identifiable internal/perimeter wall in scope with a stable ID. Split a wall into labelled segments if its structure or evidence changes along its length. Do not confuse wardrobes, shafts, piers or columns with walls.
+- Evaluate each in-scope wall to the extent supported by the actual records. Where evidence is insufficient, explicitly mark the role unresolved and identify the discriminating input rather than leaving the wall unassessed without explanation.
+- Annotate every supported water/drainage, electrical, ventilation, heating or other relevant service point in scope (all systems in Mode C; affected systems in Mode B). Add known physical routes and elevations; show topology-only evidence separately. If a system is not documented, record that gap, not a fictional route or assumed absence.
+- Use stable feature IDs and readable callouts linked to source sheet/detail, evidence type and confidence. Structural-role and service-system toggles operate on that same single wall trace rather than duplicating walls. Do not use a structural colour as a promise that removal is safe.
 - Evaluate both evidence quality and renovation implications: supported role/location, uncertainty, mapped or potential conflict, and the next useful check. A useful partial service map is preferable to omitting known fixture locations because concealed routes remain unknown.
 
 ## 1. Acquire and classify the right inputs
@@ -24,7 +24,7 @@ Ask for or discover only inputs relevant to the question. Useful sources include
 | Water/drainage/heating, electrical and ventilation plans; riser/single-line diagrams and legends | Documented service topology, systems and sometimes physical routes | Exact routes, heights or wall positions when the sheet is only schematic |
 | Site photographs, inspection records, measured survey and professional findings | Visible material, fixtures, outlets, vents, accessible routes, actual framing and deviations | Concealed pipe/cable direction from the fixture alone, or a safe route to cut |
 
-For Sweden, search by the actual sheet discipline and title, for example K/konstruktion, A/arkitekt, VVS/VA, ventilation and EL, together with floor/wing/revision. Prefixes vary by project and era; read the legend/title rather than relying on a filename. A post-renovation record can supersede an original sheet for one system while other geometry remains historic.
+Search archive sets by the actual sheet discipline and title together with floor/wing/revision (for example, in Sweden: `K/konstruktion`, `A/arkitekt`, `VVS/VA`, `ventilation`, and `EL`). Prefixes vary by jurisdiction, project, and era; read the legend/title rather than relying on a filename. A post-renovation record can supersede an original sheet for one system while other geometry remains historic.
 
 Align sheets using stable common features and record any mirror/rotation, origin change or scale difference. Do not stretch one discipline's plan to hide a mismatch. If floors do not register, investigate the discrepancy before comparing continuity.
 
@@ -83,10 +83,10 @@ An apparently clear drawing is not proof that an area is free of concealed servi
 
 Show what new inputs would resolve the decision: a specific service/structural sheet, connection height, accessible shaft photograph, tracing/survey result or qualified inspection. Continue independent planning while those are obtained. Proposed routes remain concept options until dimensions, capacity, gradients, installation rules, access and permissions are verified.
 
-## Deliverables
+## Deliverables (Mode C full; Mode B targeted)
 
-- A readable enlargement of the confirmed apartment's original plan with all identifiable walls annotated and registered across views.
-- Structural-role annotations and a source-linked wall assessment table, making supported conclusions and unresolved roles explicit by default.
-- Supported existing service points/routes, per-system layers, a legend, evidence/confidence and explicit coverage gaps by default; proposed layers when alterations are considered.
+- A clean unit-only vector plan (with registered original sheets as toggleable reference/blend layers) or, for quick untraced markup, a readable enlargement of the confirmed apartment's original plan with all in-scope walls annotated on one registered frame.
+- Structural-role annotations and a source-linked wall assessment table, making supported conclusions and unresolved roles explicit.
+- Supported existing service points/routes, per-system layers, a legend, evidence/confidence and explicit coverage gaps; proposed layers when alterations are considered.
 - A short list of the highest-impact next measurements/checks, rather than a generic demand for all possible documents.
 - A concise statement of what the evidence now establishes and what still prevents a construction-ready conclusion.

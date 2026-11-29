@@ -96,7 +96,10 @@ def audit(model):
         result["area_difference_m2"] = result["zone_sum_m2"] - target
         result["area_difference_percent"] = 100 * (result["zone_sum_m2"] / target - 1)
         # Never normalize the source silently.
-    fixed = model.get("fixed_geometry", {})
+    if "fixed_geometry" in model:
+        fixed = model["fixed_geometry"]
+    else:
+        fixed = {str(w["id"]): [point(p) for p in w["points"]] for w in model.get("walls", [])}
     names = set()
     for variant in model.get("variants", []):
         name = variant["id"]
@@ -158,7 +161,7 @@ def point_to_segment_distance(pt, seg_a, seg_b):
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
-def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
+def register_pairs(spec, *, allow_rotation=False, allow_reflection=False, max_residual_px=None):
     """Fit an isotropic 2D similarity (or X/Y centreline) transform from src to dst pairs."""
     if max_residual_px is not None:
         max_residual_px = number(max_residual_px, "max_residual_px", positive=True)
@@ -170,19 +173,20 @@ def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
         raise ValueError("use point pairs OR x_pairs/y_pairs, not both")
 
     residuals = []
+    reflected = False
     if x_pairs or y_pairs:
-        if allow_rotation:
-            raise ValueError("rotation requires 2D point pairs")
-        if len(x_pairs) + len(y_pairs) < 2:
-            raise ValueError("registration requires at least two paired references")
+        if allow_rotation or allow_reflection:
+            raise ValueError("rotation and reflection require 2D point pairs")
+        if not x_pairs or not y_pairs:
+            raise ValueError("registration requires paired references on both x and y axes")
         rx = [number(p["src"], "x_pair src") for p in x_pairs]
         ax = [number(p["dst"], "x_pair dst") for p in x_pairs]
         ry = [number(p["src"], "y_pair src") for p in y_pairs]
         ay = [number(p["dst"], "y_pair dst") for p in y_pairs]
-        mx_r = sum(rx) / len(rx) if rx else 0.0
-        mx_a = sum(ax) / len(ax) if ax else 0.0
-        my_r = sum(ry) / len(ry) if ry else 0.0
-        my_a = sum(ay) / len(ay) if ay else 0.0
+        mx_r = sum(rx) / len(rx)
+        mx_a = sum(ax) / len(ax)
+        my_r = sum(ry) / len(ry)
+        my_a = sum(ay) / len(ay)
         num = sum((s - mx_r) * (d - mx_a) for s, d in zip(rx, ax)) + sum((s - my_r) * (d - my_a) for s, d in zip(ry, ay))
         den = sum((s - mx_r) ** 2 for s in rx) + sum((s - my_r) ** 2 for s in ry)
         if den <= 0:
@@ -190,8 +194,8 @@ def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
         scale = num / den
         if scale <= 0:
             raise ValueError("fitted scale must be positive")
-        tx = (mx_a - scale * mx_r) if rx else 0.0
-        ty = (my_a - scale * my_r) if ry else 0.0
+        tx = mx_a - scale * mx_r
+        ty = my_a - scale * my_r
         rot_deg = 0.0
         for p in x_pairs:
             err = abs(scale * float(p["src"]) + tx - float(p["dst"]))
@@ -199,6 +203,7 @@ def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
         for p in y_pairs:
             err = abs(scale * float(p["src"]) + ty - float(p["dst"]))
             residuals.append({"id": p.get("id", "y"), "axis": "y", "residual_px": err})
+        pil_inv = [1.0 / scale, 0.0, -tx / scale, 0.0, 1.0 / scale, -ty / scale]
     else:
         if len(pts) < 2:
             raise ValueError("registration requires at least two 2D point pairs")
@@ -211,32 +216,57 @@ def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
         den = sum((p[0] - msx) ** 2 + (p[1] - msy) ** 2 for p in srcs)
         if den <= 0:
             raise ValueError("source points have zero span")
-        a_num = sum((s[0] - msx) * (d[0] - mdx) + (s[1] - msy) * (d[1] - mdy) for s, d in zip(srcs, dsts))
-        b_num = sum((s[0] - msx) * (d[1] - mdy) - (s[1] - msy) * (d[0] - mdx) for s, d in zip(srcs, dsts)) if allow_rotation else 0.0
-        a, b = a_num / den, b_num / den
-        scale = math.hypot(a, b)
-        if scale <= 0:
+
+        def _fit_2d(reflect_x):
+            sign = -1.0 if reflect_x else 1.0
+            a_num = sum(sign * (s[0] - msx) * (d[0] - mdx) + (s[1] - msy) * (d[1] - mdy) for s, d in zip(srcs, dsts))
+            b_num = sum(sign * (s[0] - msx) * (d[1] - mdy) - (s[1] - msy) * (d[0] - mdx) for s, d in zip(srcs, dsts)) if allow_rotation else 0.0
+            a_val, b_val = a_num / den, b_num / den
+            sc = math.hypot(a_val, b_val)
+            if sc <= 0:
+                return None
+            tx_v = mdx - (sign * a_val * msx - b_val * msy)
+            ty_v = mdy - (sign * b_val * msx + a_val * msy)
+            res = []
+            for idx, (p, s_pt, d_pt) in enumerate(zip(pts, srcs, dsts)):
+                px = sign * a_val * s_pt[0] - b_val * s_pt[1] + tx_v
+                py = sign * b_val * s_pt[0] + a_val * s_pt[1] + ty_v
+                res.append({"id": p.get("id", f"p{idx + 1}"), "residual_px": math.hypot(px - d_pt[0], py - d_pt[1])})
+            s2 = sc * sc
+            if reflect_x:
+                inv = [-a_val / s2, -b_val / s2, (a_val * tx_v + b_val * ty_v) / s2,
+                       -b_val / s2, a_val / s2, (b_val * tx_v - a_val * ty_v) / s2]
+            else:
+                inv = [a_val / s2, b_val / s2, -(a_val * tx_v + b_val * ty_v) / s2,
+                       -b_val / s2, a_val / s2, (b_val * tx_v - a_val * ty_v) / s2]
+            return {
+                "scale": sc, "rotation_deg": math.degrees(math.atan2(b_val, a_val)),
+                "reflected": reflect_x, "tx": tx_v, "ty": ty_v, "pil_inv": inv,
+                "residuals": res, "max_err": max(r["residual_px"] for r in res),
+            }
+
+        best = _fit_2d(False)
+        if allow_reflection:
+            refl = _fit_2d(True)
+            if refl is not None and (best is None or refl["max_err"] < best["max_err"]):
+                best = refl
+        if best is None:
             raise ValueError("fitted scale must be positive")
-        rot_deg = math.degrees(math.atan2(b, a))
-        tx = mdx - (a * msx - b * msy)
-        ty = mdy - (b * msx + a * msy)
-        for idx, (p, s_pt, d_pt) in enumerate(zip(pts, srcs, dsts)):
-            px = a * s_pt[0] - b * s_pt[1] + tx
-            py = b * s_pt[0] + a * s_pt[1] + ty
-            residuals.append({"id": p.get("id", f"p{idx + 1}"), "residual_px": math.hypot(px - d_pt[0], py - d_pt[1])})
+        scale, rot_deg, reflected = best["scale"], best["rotation_deg"], best["reflected"]
+        tx, ty, pil_inv, residuals = best["tx"], best["ty"], best["pil_inv"], best["residuals"]
 
     max_err = max(r["residual_px"] for r in residuals)
     mean_err = sum(r["residual_px"] for r in residuals) / len(residuals)
-    rad = math.radians(rot_deg)
-    ca, sa = math.cos(rad) / scale, math.sin(rad) / scale
-    # PIL affine inverse mapping dst(x, y) -> src(u, v)
-    pil_inv = [ca, sa, -ca * tx - sa * ty, -sa, ca, sa * tx - ca * ty]
     issues = []
+    warnings = []
+    if len(residuals) < 5:
+        warnings.append(f"only {len(residuals)} paired references; recommend >= 5 across both axes")
     if max_residual_px is not None and max_err > max_residual_px:
         issues.append(f"max residual {max_err:.2f} px exceeds limit {max_residual_px:.2f} px")
     return {
         "scale": scale,
         "rotation_deg": rot_deg,
+        "reflected": reflected,
         "tx": tx,
         "ty": ty,
         "pil_inv_matrix": pil_inv,
@@ -244,6 +274,7 @@ def register_pairs(spec, *, allow_rotation=False, max_residual_px=None):
         "max_residual_px": max_err,
         "mean_residual_px": mean_err,
         "residuals": residuals,
+        "warnings": warnings,
         "issues": issues,
     }
 
@@ -257,12 +288,17 @@ def _wall_segments(walls):
         if len(pts) < 2:
             raise ValueError(f"wall {wid} requires at least two points")
         thick = number(w.get("thickness_px", 16), f"wall {wid} thickness_px", positive=True)
+        free_ends = set(w.get("free_ends", []))
+        if not free_ends.issubset({"start", "end"}):
+            raise ValueError(f"wall {wid} free_ends must contain only 'start' or 'end'")
         for j in range(len(pts) - 1):
             segs.append({
                 "wall_idx": idx, "id": wid, "a": pts[j], "b": pts[j + 1],
                 "hw": thick / 2.0,
                 "is_start": j == 0,
                 "is_end": j == len(pts) - 2,
+                "free_start": j == 0 and "start" in free_ends,
+                "free_end": j == len(pts) - 2 and "end" in free_ends,
             })
     return segs
 
@@ -287,9 +323,9 @@ def check_topology(model, *, tolerance_px=8.0, anchor_tolerance_px=3.0):
     dangling = []
     for s in segs:
         endpoints = []
-        if s["is_start"]:
+        if s["is_start"] and not s["free_start"]:
             endpoints.append(("start", s["a"]))
-        if s["is_end"]:
+        if s["is_end"] and not s["free_end"]:
             endpoints.append(("end", s["b"]))
         for end_name, pt in endpoints:
             connected = any(
@@ -372,10 +408,12 @@ def main():
     reg = subs.add_parser("register")
     reg.add_argument("--pairs", type=Path, required=True)
     reg.add_argument("--allow-rotation", action="store_true")
+    reg.add_argument("--allow-reflection", action="store_true")
     reg.add_argument("--max-residual-px", type=float)
     topo = subs.add_parser("topology")
     topo.add_argument("model", type=Path)
     topo.add_argument("--tolerance-px", type=float, default=8.0)
+    topo.add_argument("--anchor-tolerance-px", type=float, default=3.0)
     topo.add_argument("--strict", action="store_true", help="Exit 1 if any topology issue exists.")
     args = parser.parse_args()
     try:
@@ -388,10 +426,12 @@ def main():
         elif args.command == "register":
             result = register_pairs(json.loads(args.pairs.read_text()),
                                     allow_rotation=args.allow_rotation,
+                                    allow_reflection=args.allow_reflection,
                                     max_residual_px=args.max_residual_px)
         else:
             result = check_topology(json.loads(args.model.read_text()),
-                                    tolerance_px=args.tolerance_px)
+                                    tolerance_px=args.tolerance_px,
+                                    anchor_tolerance_px=args.anchor_tolerance_px)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, allow_nan=False))

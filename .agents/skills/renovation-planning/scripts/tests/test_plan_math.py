@@ -145,6 +145,61 @@ class PlanMathTests(unittest.TestCase):
         self.assertEqual(len(report["anchor_gaps"]), 2)
         self.assertTrue(any("unseated fixture anchor: south_counter -> W6" in i for i in report["issues"]))
 
+    def test_register_requires_both_axes_and_warns_under_five_pairs(self):
+        with self.assertRaises(ValueError):
+            pm.register_pairs({"x_pairs": [{"src": 0, "dst": 0}, {"src": 100, "dst": 200}]})
+        fit = pm.register_pairs({
+            "x_pairs": [{"src": 0, "dst": 0}, {"src": 100, "dst": 200}],
+            "y_pairs": [{"src": 0, "dst": 0}, {"src": 50, "dst": 100}],
+        })
+        self.assertEqual(fit["issues"], [])
+        self.assertEqual(len(fit["warnings"]), 1)
+
+    def test_register_reflection_fit_and_pil_inverse(self):
+        # Horizontal mirror (sx -> -2*sx + 400, sy -> 2*sy + 10)
+        pairs = [
+            {"id": "p1", "src": [0, 0], "dst": [400, 10]},
+            {"id": "p2", "src": [100, 0], "dst": [200, 10]},
+            {"id": "p3", "src": [100, 50], "dst": [200, 110]},
+            {"id": "p4", "src": [0, 50], "dst": [400, 110]},
+            {"id": "p5", "src": [50, 25], "dst": [300, 60]},
+        ]
+        fit = pm.register_pairs({"pairs": pairs}, allow_reflection=True, max_residual_px=0.01)
+        self.assertTrue(fit["reflected"])
+        self.assertAlmostEqual(fit["scale"], 2.0)
+        self.assertEqual(fit["issues"], [])
+        self.assertEqual(fit["warnings"], [])
+        m = fit["pil_inv_matrix"]
+        for p in pairs:
+            dx, dy = p["dst"]
+            sx = m[0] * dx + m[1] * dy + m[2]
+            sy = m[3] * dx + m[4] * dy + m[5]
+            self.assertAlmostEqual(sx, p["src"][0], places=5)
+            self.assertAlmostEqual(sy, p["src"][1], places=5)
+
+    def test_topology_allows_explicit_free_ends_nib(self):
+        model = {
+            "walls": [
+                {"id": "N", "points": [[0, 0], [100, 0]], "thickness_px": 20},
+                {"id": "E", "points": [[100, 0], [100, 100]], "thickness_px": 20},
+                {"id": "S", "points": [[100, 100], [0, 100]], "thickness_px": 20},
+                {"id": "W", "points": [[0, 100], [0, 0]], "thickness_px": 20},
+                {"id": "Nib", "points": [[50, 0], [50, 35]], "thickness_px": 10, "free_ends": ["end"]},
+            ],
+            "openings": [],
+        }
+        self.assertEqual(pm.check_topology(model)["issues"], [])
+
+    def test_audit_bridges_walls_when_fixed_geometry_omitted(self):
+        model = {
+            "source": {"pixels_per_metre": 100, "scale_status": "dimension-derived"},
+            "walls": [{"id": "W1", "points": [[0, 0], [200, 0]], "thickness_px": 16}],
+            "variants": [{"id": "v1", "geometry": {"W1": [[0, 0], [205, 0]]}}],
+        }
+        report = pm.audit(model)
+        self.assertEqual(report["variants"][0]["fixed_geometry"][0]["status"], "changed")
+        self.assertTrue(any("fixed geometry W1 changed" in i for i in report["issues"]))
+
 
 if __name__ == "__main__":
     unittest.main()
