@@ -5,7 +5,7 @@ Delegate independent work when available and authorized; otherwise use the same 
 | Task | Owner and boundary |
 | --- | --- |
 | Requirements, concept choice, modeling, publication | Primary agent; sole writer to live Blender scene |
-| Manufacturer research | Research worker; sources, dimensions, uncertainty, thermal/load caveats |
+| Manufacturer & CAD research | Research worker; sources, dimensions, public STEP/STL URLs, uncertainty, thermal/load caveats |
 | Slicer preflight | Slicer worker; isolated probes, no preference/permission changes or printer connection |
 | Slicing and print checks | Slicer worker; frozen mesh/configuration and separate output directory |
 | Independent review when complexity warrants | Reviewer; inspect artifacts/assumptions without changing the reviewed design |
@@ -20,7 +20,7 @@ Example slicer task:
 
 > Verify this frozen geometry and resolved INI using the slicing reference. Write only to the new output directory. Do not edit the live scene, install software, print, or select alternate hardware profiles. Return effective settings, estimates, support/build-volume findings, hashes/paths and unresolved issues. Stop and report permission or unsupported-format failures.
 
-Research returns a compact specification table plus caveats affecting the design; table-only formatting must not suppress uncertainty.
+Research returns a compact specification table, candidate public STEP/STL reference URLs, and caveats affecting the design; table-only formatting must not suppress uncertainty. Delegate whenever online reference or spec lookup is needed—even for a single device—so raw search noise and dead links stay out of the primary modeling context. If the research worker is read-only/offline for shell commands, have it return candidate download URLs so the primary agent (or a write-capable worker) fetches, converts, and dimension-checks STEP/STL files in `references/`.
 
 ## Execution ownership and permission blockers
 

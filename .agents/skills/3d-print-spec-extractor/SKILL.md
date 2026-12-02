@@ -6,9 +6,15 @@ description: >-
 
 # 3D Print Spec & Dimension Extractor
 
-Use this skill to gather and report physical dimensions from manufacturer photos, specifications, or product links. Delegate independent reference lookup to a research worker when available and authorized; otherwise research directly. Give it a short brief and request a specification table plus design-relevant uncertainties, not the full conversation. Distinguish sourced dimensions from estimates, and do not present image-derived estimates as precise measurements.
+Use this skill to gather and report physical dimensions from manufacturer photos, specifications, product links, or public 3D models. Delegate any online reference lookup to a research worker when available and authorized—keeping noisy web search results and dead ends out of the primary modeling context—otherwise research directly. Give the worker a short brief and request a specification table, candidate public STEP/STL reference URLs, and design-relevant uncertainties, not the full conversation. Distinguish sourced dimensions from estimates, and do not present image-derived estimates as precise measurements.
 
 ## Workflow
+
+### 0. Check for Public Reference CAD / Meshes First
+- Before building box proxies for off-the-shelf hardware, search for public STEP/STL/3MF reference models (manufacturer CAD downloads, GitHub, GrabCAD, Printables, Thingiverse) alongside published nominal dimensions.
+- **Sanity-check before trusting:** Validate any found community mesh against published overall dimensions (bounding box / envelope) and key interfaces (ports, mounting threads, orientation) to catch unit errors, wrong revisions, or simplified geometry before designing around it.
+- **Fallback:** If no usable or directly retrievable model exists—or if a candidate fails dimension checks—proceed with photos/datasheets and build a parametric or box proxy from verified dimensions, labeling estimated contours clearly.
+- When delegating lookup to a read-only research worker, have it return the spec table and candidate CAD/mesh download URLs; perform file downloads and format conversion (e.g., STEP → STL via slicer CLI or CAD tool) in a write-capable context.
 
 ### 1. Acquire & Orient Clean Reference Images
 - Prefer manufacturer drawings, datasheets, and direct caliper measurements. If downloading images, use a temporary scratch directory and retain the source URL:

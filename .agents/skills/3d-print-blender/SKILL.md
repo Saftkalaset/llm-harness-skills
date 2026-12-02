@@ -30,7 +30,7 @@ Preserve existing units and coordinate conventions; never silently rescale/recen
 - `get_specs()` returns cached data and prints a digest. `record_measurement(key, value, source, frame=..., method=..., uncertainty=...)` records provenance and source-mesh fingerprints. Reuse valid records; remeasure changed geometry/frames or contradictory evidence. Legacy cached values without provenance remain unverified.
 - Distinguish direct measurements, manufacturer CAD, image estimates, envelopes and actual openings. Projected overlap is not measured airflow or thermal performance.
 - Prefer editable parameters/live booleans for revisions. Read [references/booleans.md](references/booleans.md) for cutter integrity, beam-model limitations and insertion paths.
-- Use the specification-extraction skill when available for external product fit research; otherwise record sources, uncertainty and per-side/total clearances directly. Printer/material compensation requires calibration, not universal shrinkage values.
+- Use the specification-extraction skill when available for external product fit research—checking for public STEP/STL hardware references (validated against published dimensions) before falling back to box proxies—or record sources, uncertainty and per-side/total clearances directly. Printer/material compensation requires calibration, not universal shrinkage values.
 
 New helper-based scenes use `1_Printable_Parts`, `2_Boolean_Cutters`, and `3_References`. Hidden cutters must keep `hide_viewport=False` so live boolean dependencies evaluate; hide them with `hide_set(True)`. Do not reorganize an existing scene just to review it. Exclude hardware/clearance references from exports.
 
