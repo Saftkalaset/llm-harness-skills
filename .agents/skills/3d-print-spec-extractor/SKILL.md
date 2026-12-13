@@ -6,7 +6,7 @@ description: >-
 
 # 3D Print Spec & Dimension Extractor
 
-Use this skill to gather and report physical dimensions from manufacturer photos, specifications, product links, or public 3D models. Delegate any online reference lookup to a research worker when available and authorized—keeping noisy web search results and dead ends out of the primary modeling context—otherwise research directly. Give the worker a short brief and request a specification table, candidate public STEP/STL reference URLs, and design-relevant uncertainties, not the full conversation. Distinguish sourced dimensions from estimates, and do not present image-derived estimates as precise measurements.
+Use this skill to gather and report physical dimensions from manufacturer photos, specifications, product links, or public 3D models. Delegate online reference lookup to a research worker when multi-source searching or noisy docs would bloat the primary modeling context (and delegation is available/authorized); for a single straightforward lookup, research directly to avoid subagent overhead. When delegating, give a short brief and request a specification table, candidate public STEP/STL reference URLs, and design-relevant uncertainties—not the full conversation. Distinguish sourced dimensions from estimates, and do not present image-derived estimates as precise measurements.
 
 ## Workflow
 

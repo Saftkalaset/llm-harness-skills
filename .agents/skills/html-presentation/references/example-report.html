@@ -1,0 +1,180 @@
+<!-- Reference CS / Engineering Report Snippet for render_report.py -->
+<!-- Usage:
+cat <skill-directory>/references/example-report.html | python3 <skill-directory>/scripts/render_report.py \
+  --title "Streaming JSON Parser Benchmark & Adoption RFC" \
+  --scope "personal_hub/backend Ingestion" \
+  --format "Design Comparison" \
+  --status "Proposed" \
+  --output "$HOME/Documents/llm-harness-skills/.local/reviews/streaming_parser_rfc.html" \
+  --open
+-->
+<div class="abstract">
+  <div class="abstract-title">1. Framing &amp; Constraints</div>
+  <div class="abstract-grid">
+    <div class="abstract-item">
+      <span class="abstract-label">Decision / Problem</span>
+      Select a JSON parser for 20&ndash;80 MB household telemetry imports without OOM kills on a 4 GB RAM host.
+    </div>
+    <div class="abstract-item">
+      <span class="abstract-label">Hard Constraints</span>
+      Peak RSS &le; 150 MB; zero C-toolchain build failures on ARM64; preserve exact decimal/timestamp values.
+    </div>
+    <div class="abstract-item">
+      <span class="abstract-label">Non-Goals</span>
+      Replacing FastAPI's &lt; 2 MB request/response serializer or changing PostgreSQL column schemas.
+    </div>
+    <div class="abstract-item">
+      <span class="abstract-label">Headline Conclusion</span>
+      Adopt <code>ijson</code> (yajl2_c) for batch imports &ge; 5 MB (&minus;42% peak RSS, +8 ms p99) and keep <code>orjson</code> for API responses.
+    </div>
+  </div>
+</div>
+
+<nav class="toc">
+  <span class="toc-label">Sections</span>
+  <a class="link-pill" href="#evidence">1. Benchmark Matrix</a>
+  <a class="link-pill" href="#architecture">2. Pipeline Architecture</a>
+  <a class="link-pill" href="#analysis">3. Trade-offs &amp; Validity</a>
+  <a class="link-pill" href="#next-steps">4. Next Steps</a>
+</nav>
+
+<details class="methodology">
+  <summary>2. Baseline &amp; Reproducible Method (Commit 8f31a2c, Python 3.12 ARM64)</summary>
+  <dl class="method-meta">
+    <div><dt>Git Commit / Branch</dt><dd><code>8f31a2c</code> on <code>feat/streaming-import</code></dd></div>
+    <div><dt>Runtime &amp; Host</dt><dd>Python 3.12.7, ARM64 Cortex-A76, 4 GB RAM</dd></div>
+    <div><dt>Dataset &amp; Filters</dt><dd>50 MB anonymized HA sensor export (412,000 events), 5 warm runs</dd></div>
+    <div><dt>Exclusions</dt><dd>Network upload time and PostgreSQL COPY commit latency excluded</dd></div>
+  </dl>
+  <pre><code>python3 -m scripts.bench_parsers --fixture tests/fixtures/50mb_export.json --runs 5</code></pre>
+</details>
+
+<div class="cards-grid">
+  <div class="card">
+    <div class="card-title">Peak RSS (Streaming)</div>
+    <div class="card-value">94 MB</div>
+    <div class="card-meta">&minus;42% vs. 162 MB baseline</div>
+  </div>
+  <div class="card">
+    <div class="card-title">p99 Parse Latency</div>
+    <div class="card-value">+8 ms</div>
+    <div class="card-meta">312 ms vs. 304 ms baseline</div>
+  </div>
+  <div class="card">
+    <div class="card-title">Hard Constraint Fit</div>
+    <div class="card-value">2 / 3</div>
+    <div class="card-meta">Only stdlib &amp; ijson pass &le; 150 MB</div>
+  </div>
+</div>
+
+<div class="section" id="evidence">
+  <h2 class="section-title">3. Parser memory drops 42% with streaming, while p99 latency rises 8 ms</h2>
+  <div class="table-wrap">
+    <table id="table-1">
+      <caption><strong>Table 1:</strong> Candidate parser memory and latency measured over 5 warm runs on a 50 MB telemetry fixture.</caption>
+      <thead>
+        <tr>
+          <th>Candidate</th>
+          <th>Peak RSS</th>
+          <th>p99 Latency</th>
+          <th>ARM64 Wheel</th>
+          <th>Constraint Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr id="row-baseline">
+          <td><code>json.loads</code> (Baseline)</td>
+          <td>162 MB</td>
+          <td>304 ms</td>
+          <td>Stdlib</td>
+          <td><span class="badge badge-danger">Exceeds 150 MB RSS</span></td>
+        </tr>
+        <tr id="row-orjson">
+          <td><code>orjson</code> (In-memory)</td>
+          <td>154 MB</td>
+          <td>141 ms</td>
+          <td>Prebuilt</td>
+          <td><span class="badge badge-warning">Borderline RSS</span></td>
+        </tr>
+        <tr id="row-ijson">
+          <td><code>ijson</code> (<code>yajl2_c</code>)</td>
+          <td>94 MB</td>
+          <td>312 ms</td>
+          <td>Prebuilt</td>
+          <td><span class="badge badge-success">Meets All Constraints</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section" id="architecture">
+  <h2 class="section-title">Routing payloads &ge; 5 MB to streaming isolates API fast paths from batch spikes</h2>
+  <figure id="fig-1">
+    <svg viewBox="0 0 640 120" width="640" height="120" role="img" aria-label="Payload size router architecture">
+      <rect x="12" y="34" width="140" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <text x="82" y="64" text-anchor="middle" fill="currentColor" font-size="13">Ingest Endpoint</text>
+      <line x1="152" y1="60" x2="220" y2="60" stroke="currentColor" stroke-width="1.5"/>
+      <rect x="220" y="34" width="150" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <text x="295" y="64" text-anchor="middle" fill="currentColor" font-size="13">Size &ge; 5 MB?</text>
+      <line x1="370" y1="45" x2="445" y2="30" stroke="currentColor" stroke-width="1.5"/>
+      <line x1="370" y1="75" x2="445" y2="90" stroke="currentColor" stroke-width="1.5"/>
+      <rect x="445" y="8" width="180" height="42" rx="6" fill="none" stroke="#34d399" stroke-width="1.5"/>
+      <text x="535" y="34" text-anchor="middle" fill="currentColor" font-size="12">Yes &rarr; ijson Stream</text>
+      <rect x="445" y="70" width="180" height="42" rx="6" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="535" y="96" text-anchor="middle" fill="currentColor" font-size="12">No &rarr; orjson Fast Path</text>
+    </svg>
+    <figcaption><strong>Figure 1:</strong> Dual-path ingestion routing isolates large telemetry archives from sub-millisecond API payloads.</figcaption>
+  </figure>
+</div>
+
+<div class="section" id="analysis">
+  <h2 class="section-title">4. Streaming clears the 150 MB ceiling cleanly, bounded by synchronous disk fixtures</h2>
+  <div class="callout callout-analysis">
+    <div class="callout-title">Analysis &amp; Trade-offs</div>
+    <p>
+      Switching batch imports to <code>ijson</code> cuts peak RSS below 100 MB
+      <a class="link-pill" href="#row-ijson">Table 1: ijson row</a>
+      at an 8 ms parse penalty compared with <code>json.loads</code>
+      <a class="link-pill" href="#row-baseline">Table 1: Baseline</a>
+      and preserves the <a class="link-pill" href="#fig-1">Figure 1 router</a> boundary in
+      <a class="link-pill" href="file:///home/john/Documents/smart-home-server/personal_hub/backend/ingest.py#L40-L72">ingest.py#L40-L72</a>.
+    </p>
+  </div>
+  <div class="callout callout-warning">
+    <div class="callout-title">Operational Risk</div>
+    <p><code>ijson</code> falls back to pure-Python parsing if <code>libyajl2</code> is missing from the runtime image, increasing parse time ~6&times;.</p>
+  </div>
+  <div class="callout callout-limitation">
+    <div class="callout-title">Limitations &amp; Threats to Validity</div>
+    <ul>
+      <li>Benchmarks ran against an unencrypted local SSD fixture; gzip-compressed uploads will add CPU decompression overhead.</li>
+      <li>Malformed UTF-8 recovery mid-stream was not exercised by the synthetic 50 MB export.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="section" id="next-steps">
+  <h2 class="section-title">5. Prioritized engineering actions &amp; architecture sign-off</h2>
+  <form>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Implementation Checklist</label>
+        <label class="choice-label"><input type="checkbox" checked> Pin <code>ijson&gt;=3.3</code> and verify <code>yajl2_c</code> backend at startup</label>
+        <label class="choice-label"><input type="checkbox"> Add malformed-stream regression test for 50 MB chunk boundaries</label>
+        <label class="choice-label"><input type="checkbox"> Gate rollout behind <code>STREAMING_INGEST_ENABLED</code> feature flag</label>
+      </div>
+      <div class="form-group">
+        <label for="decision-select">Architecture Sign-Off</label>
+        <select id="decision-select">
+          <option value="approve">Approve Dual-Path (ijson &ge; 5 MB / orjson &lt; 5 MB)</option>
+          <option value="defer">Defer Pending Gzip Benchmark</option>
+          <option value="reject">Reject &amp; Explore NDJSON Migration</option>
+        </select>
+        <label for="review-notes">Reviewer Notes</label>
+        <textarea id="review-notes" rows="3" placeholder="Record threshold adjustments or follow-up conditions..."></textarea>
+      </div>
+    </div>
+    <button type="button" class="btn">Save Review State</button>
+  </form>
+</div>

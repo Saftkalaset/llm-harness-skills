@@ -1,14 +1,15 @@
 # Delegation and context boundaries
 
-Delegate independent work when available and authorized; otherwise use the same boundaries sequentially. Prefer a tested script with concurrent jobs for deterministic comparisons; agents add value for independent interpretation, research and review. Extra agents do not automatically reduce total token use.
+Delegate independent work when it genuinely keeps noisy or multi-source exploration out of the modeling context (e.g., multi-part research, long slicer runs, or complex design reviews); otherwise run directly or sequentially. Prefer a tested script with concurrent jobs for deterministic comparisons; agents add value for independent interpretation, research, and review. Extra agents do not automatically reduce total token use.
 
-| Task | Owner and boundary |
+Keep **one writer to the live Blender scene** (the primary agent). Beyond that boundary, divide work by the context each part needs rather than fixed roles:
+
+| Work Type | Boundary & When to Delegate |
 | --- | --- |
 | Requirements, concept choice, modeling, publication | Primary agent; sole writer to live Blender scene |
-| Manufacturer & CAD research | Research worker; sources, dimensions, public STEP/STL URLs, uncertainty, thermal/load caveats |
-| Slicer preflight | Slicer worker; isolated probes, no preference/permission changes or printer connection |
-| Slicing and print checks | Slicer worker; frozen mesh/configuration and separate output directory |
-| Independent review when complexity warrants | Reviewer; inspect artifacts/assumptions without changing the reviewed design |
+| Manufacturer & CAD research | Delegate when searching across multiple parts/sources or noisy docs; for a single quick lookup, fetch directly |
+| Slicer preflight, slicing & print checks | Optional worker on frozen mesh/configuration and a separate output directory; no preference/permission changes or printer connection |
+| Independent review | Optional when complexity warrants; inspect frozen artifacts/assumptions without editing the design |
 
 Start useful discovery/research while the scene owner inspects requirements. Assign actual slicing once a frozen export is ready; an already verified installation does not need an idle preflight worker. Never run competing headless processes against the live `.blend`; factory-startup regression fixtures are independent.
 
@@ -20,7 +21,7 @@ Example slicer task:
 
 > Verify this frozen geometry and resolved INI using the slicing reference. Write only to the new output directory. Do not edit the live scene, install software, print, or select alternate hardware profiles. Return effective settings, estimates, support/build-volume findings, hashes/paths and unresolved issues. Stop and report permission or unsupported-format failures.
 
-Research returns a compact specification table, candidate public STEP/STL reference URLs, and caveats affecting the design; table-only formatting must not suppress uncertainty. Delegate whenever online reference or spec lookup is needed—even for a single device—so raw search noise and dead links stay out of the primary modeling context. If the research worker is read-only/offline for shell commands, have it return candidate download URLs so the primary agent (or a write-capable worker) fetches, converts, and dimension-checks STEP/STL files in `references/`.
+Research returns a compact specification table, candidate public STEP/STL reference URLs, and caveats affecting the design; table-only formatting must not suppress uncertainty. Delegate online reference or spec lookup when multi-source searching or noisy docs would bloat the primary modeling context; for a single straightforward lookup, fetch directly to avoid subagent cold-start and duplicate-lookup overhead. If a delegated research worker is read-only/offline for shell commands, have it return candidate download URLs so the primary agent (or a write-capable worker) fetches, converts, and dimension-checks STEP/STL files in `references/`.
 
 ## Execution ownership and permission blockers
 
